@@ -1,0 +1,27 @@
+name: tests
+on: push
+permissions:
+  contents: read
+concurrency:
+  group: tests
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get lune
+        run: |
+          curl -sSfL -o lune.zip https://github.com/lune-org/lune/releases/download/v0.11.2/lune-0.11.2-linux-x86_64.zip
+          mkdir -p "$HOME/bin" && unzip -q lune.zip -d "$HOME/bin" && chmod +x "$HOME/bin/lune" && rm lune.zip
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: Tests
+        run: |
+          mkdir -p out
+          ls tools/*_test.luau | xargs -P 4 -I{} sh -c 'n=$(basename {} .luau); if timeout 420 lune run {} > out/$n.txt 2>&1 && grep -q . out/$n.txt; then echo "ok   $n"; else echo "FAIL $n"; echo $n >> out/failed; fi'
+          [ -f out/failed ] || exit 0
+          for n in $(cat out/failed); do
+            if timeout 420 lune run tools/$n.luau > out/$n.txt 2>&1 && grep -q . out/$n.txt; then echo "ok on its own: $n"; else echo "::error::$n"; tail -25 out/$n.txt; bad=1; fi
+          done
+          exit ${bad:-0}
